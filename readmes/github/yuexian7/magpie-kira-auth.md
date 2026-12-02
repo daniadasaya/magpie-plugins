@@ -58,10 +58,23 @@ API Key 能用全部模型，但 Kira 侧拒绝签到时，插件会在用量卡
 - **语音合成**：`capabilities.output.audio`，走 `/v1/audio/speech`
 - **决策 / 判别**：`jev-1.14` 标了 `decides`，provider 声明 `decide: true`，可作为分类器参与 System One
 
-### 免费模型
+### 免费模型与额度
 
-Kira 用 `is_free` 标记免费模型，插件把它原样映射成 Magpie 的 `free: true`，这样界面才会显示「免费」。
-**不靠价格猜**：价格为 0 但 Kira 没标免费的模型不会被当成免费。
+Kira 用 `is_free` 标记免费模型，插件把它原样映射成 Magpie 的 `free: true`——**「免费」这个标记由 Magpie 自己显示，
+插件不再在模型名后面重复写一次**。价格是 0 但 Kira 没标免费的模型，不会被当成免费。
+
+**额度是分家的，别混用：**
+
+| 额度 | 只能用来跑 |
+| --- | --- |
+| **Free Model Tokens** | **只能跑免费模型**，跑付费模型不扣它 |
+| **Kira Model Tokens** | **只能跑 Kira 模型**，跑免费模型不扣它 |
+| **Wallet Balance** | 兜底：前两者都不够时，按量从钱包扣（越南盾记账） |
+
+所以免费额度再多，也换不成付费模型的调用次数。
+
+**截止 2026-12-02，Kira 的免费模型只有一个**：`deepseek-v4.1-flash-1017-free`（DeepSeek V4.1 Flash 1017 Free）。
+同名的付费版是 `deepseek-v4.1-flash-1017`，两者 id 不同，别搞混——免费的那个带 `-free` 后缀。
 
 ### 价格
 
@@ -70,14 +83,37 @@ Kira 的价目单位是 **VND / 1M tokens**，Magpie 的 `cost` 是 **US$ / 1M t
 
 ## 用量与余额
 
-用量卡读 `GET /api/v1/user/profile`（两种登录都行），账号登录再叠一份 `GET /api/user/usage`：
+Kira 把额度分成三种，插件分别显示（名字沿用 Kira 网页上的叫法）：
 
-- **免费模型额度（今日）** —— 已用 token / 每日上限，按越南时间（UTC+7）零点翻页；Kira 给 `-1` 时显示「不限量」
-- **VND 钱包** —— 余额（`aside`，用光也不挡免费模型）
-- **Token 余额** —— 预付包余额，有到期时间就一起显示
-- **签到加成 / 累计用量** —— 只在账号登录、接口给得出的时候出现
+| 额度 | 从哪来 | 怎么消耗 |
+| --- | --- | --- |
+| **Free Model Tokens** | 新号赠送、每日签到、活动 | 按天刷新，先用它；用光才轮到钱包 |
+| **Kira Model Tokens** | 购买标准 / 专业 / 企业订阅送的 | 不按天刷新 |
+| **Wallet Balance** | 钱包充值（站内以越南盾记账） | 按量付费 |
 
-卡片按钮：**打开 Kira 充值**、**注册 Kira 账号**。
+另外 Kira 还有很多 token 包、次数包，插件**只显示账户真的买过的那些**。
+
+数据来源：`GET /api/user/usage`（数字在 `summary` 里，额度分档在 `freeLimitSettings` 里）、
+`GET /api/auth/me`（`token_balance` / `vnd_balance`）、`GET /api/auth/public-settings`（分档阈值）、
+`GET /api/user/my-packages`（买过的套餐）。
+
+- **Free Model Tokens（今日）** —— 已用 / 每日上限，按越南时间（UTC+7）零点翻页；不限量时直接写「不限量」
+- **Kira Model Tokens** —— 订阅额度余额，有到期时间就一起显示；没有就不显示这一行
+- **钱包余额** —— 钱包按**美元**显示（Kira 站内是越南盾，按 `vnd_per_usd` 换算）
+- **今日用量** —— 今天一共用掉多少 token（固定排在最后一行，紧挨着底部的总余额）
+- **签到加成** —— 只在账号登录、今天签过到并且接口给得出的时候出现
+
+免费额度跟网页一致，按钱包余额分档：没钱是账户默认档（一般是 1.5 亿/天），有钱是 2.5 亿，
+充到 100 万越南盾是 5 亿，到 200 万越南盾则不限量。
+
+卡片底部的**总余额只报一个 token 数** = Free Model Tokens 剩下的 + 签到送的 + Kira Model Tokens，
+不写括号明细，也不把钱包折算进去；钱包有单独一行，按美元显示。
+用在哪种额度上，套餐标签就显示「免费套餐 / 订阅套餐 / 按量付费」。
+
+Kira 的 `discount_percent` 是真实的打折幅度，插件在模型标签上写「X% 折扣」；
+它不是积分倍率——Kira 按 token / 次数直接计价，没有倍率这回事，所以插件不再输出 `rate`。
+
+模型列表里也**不写上下文长度**：`limit` 交给 Magpie，1M 之类的标注由 Magpie 自己加。
 
 ## 每日签到
 
