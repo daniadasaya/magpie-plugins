@@ -5,7 +5,7 @@
 <p align="center">A <a href="https://usemagpie.ai">magpie</a> plugin that keeps <b>every machine's per-call usage forever</b> and shows it on one dashboard.</p>
 
 <p align="center">
-  <img alt="version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-blue?style=flat-square">
+  <a href="https://www.npmjs.com/package/magpie-fleet-history"><img alt="npm" src="https://img.shields.io/npm/v/magpie-fleet-history?style=flat-square"></a>
   <img alt="license MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
   <img alt="magpie plugin" src="https://img.shields.io/badge/magpie-plugin-555?style=flat-square">
   <img alt="runtime Bun" src="https://img.shields.io/badge/runtime-Bun-f9f1e1?style=flat-square&logo=bun&logoColor=black">
@@ -31,9 +31,11 @@
 magpie's cross-machine usage sync keeps about 90 days. Each machine still holds its own full ledger locally, but nothing collects those ledgers in one place for the long term. This plugin does that:
 
 - **reporter** (every machine): reads this machine's own ledger (`/v1/magpie/usage/requests?computer=this`, all the way back to its first call) and commits the raw rows to a **private** GitHub repo as one JSONL file per UTC day: `archive/<computerId>/<YYYY>/<YYYY-MM-DD>.jsonl`, plus `archive/<computerId>/meta.json`. The first run backfills the full history.
-- **aggregator** (one machine, usually the server whose web UI you use): imports the archive repo (only blobs that changed) and its own local feed (its own calls plus what magpie's sync brought in) into SQLite, deduplicates, and serves the dashboard page.
+- **aggregator** (usually the server whose web UI you use): imports the archive repo (only blobs that changed) and its own local feed (its own calls plus what magpie's sync brought in) into SQLite, deduplicates, and serves the dashboard page.
 
 A machine can run `"role": "both"`.
+
+The first time the plugin's page opens on a machine with no repo set, it shows a setup screen: tick whether this machine uploads its usage, shows every machine's usage, or both, and fill in the repo, name and time zone. **Settings** on the page brings the screen back, so the role can be switched any time. Each switch is logged and kept in `role.json` in the data dir. The GitHub token is never entered on the page (options are stored in plain text); see [Credentials](#credentials). Setting the options by hand, as below, still works.
 
 ## How duplicates are handled
 
@@ -59,11 +61,16 @@ Then set the plugin options in magpie (placeholders shown):
   "staleHours": 6,
   "port": 18795,
   "timeZone": "<optional IANA zone for day buckets, e.g. America/New_York>",
+  "language": "<optional: en | zh | zh-TW; empty follows magpie>",
   "hostAliases": { "<client host name>": "<deviceName>" }
 }
 ```
 
 On the aggregator use `"role": "aggregator"` (or `"both"`).
+
+The dashboard's ranges are Today (from local midnight in `timeZone`, hourly chart), 24 h, 7 / 30 / 90 days, 1 year, All, and a Custom from–to date range. Its language follows magpie's unless `language` pins one (also settable on the setup screen).
+
+The page has three tabs, like magpie's own usage page: **Overview** (totals, cost chart, a daily usage heatmap for the last 53 weeks (tokens, requests or cost), and breakdowns by machine, agent, model and provider), **Requests** (the same heatmap, then every call, newest first, with latency, first-token time and status; search by model, provider, agent or session; per-model speed) and **Sessions** (calls grouped by session id, sortable by tokens, cost, calls or recency). Machine, agent and model filters apply to all three; the range starts at Today. Hover, tap or long-press a chart bar or heatmap day to see its details. Pages are cached until the archive changes and the other tabs are rendered in the background, so switching tabs is instant. On a phone the tabs sit on top, ranges collapse into a menu and request and session rows become cards.
 
 Calls forwarded through a magpie gateway carry the client's host name. Each reporter publishes its own host name in its `meta.json`, so the aggregator counts a forwarded call under the machine it came from without any setup (a match on `deviceName` also works, and a `.local` suffix is ignored). `hostAliases` (aggregator only) maps any remaining host name to a `deviceName`. Hosts that match no machine, typically other people using your gateway, are listed separately under **Colleagues**.
 
